@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omnara-ai/omnara/internal/blobstore"
+	"github.com/omnara-ai/omnara/internal/modelprice"
 	"github.com/omnara-ai/omnara/internal/notifications"
 	"github.com/omnara-ai/omnara/internal/secrets"
 	"github.com/omnara-ai/omnara/internal/storage/accountsecurity"
@@ -43,6 +44,7 @@ type storeConfig struct {
 	memoryRecorder        *metrics.MemoryRecorder
 	machinePoolProviders  executionstore.MachinePoolProviders
 	modelCallRetryBackoff func(int, string) time.Duration
+	modelCostEstimator    modelprice.Estimator
 }
 
 type Option func(*storeConfig)
@@ -83,6 +85,12 @@ func WithMachinePoolProviders(machinePoolProviders executionstore.MachinePoolPro
 	}
 }
 
+func WithModelCostEstimator(estimator modelprice.Estimator) Option {
+	return func(config *storeConfig) {
+		config.modelCostEstimator = estimator
+	}
+}
+
 func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	config := storeConfig{}
 	for _, opt := range opts {
@@ -104,6 +112,7 @@ func NewStore(pool *pgxpool.Pool, opts ...Option) *Store {
 	store.execution = executionstore.New(pool, executionstore.Config{
 		PostCommitPublisher:   config.postCommitPublisher,
 		ModelCallRetryBackoff: config.modelCallRetryBackoff,
+		ModelCostEstimator:    config.modelCostEstimator,
 		Integrations:          store.integrations,
 		MachinePoolProviders:  config.machinePoolProviders,
 		Identity:              store.identity,
